@@ -3,11 +3,14 @@ import multer from 'multer';
 import mongoose from 'mongoose';
 import { Analysis } from '../models/Analysis.js';
 import { isDbConnected } from '../config/db.js';
+import { requireAuth } from '../middleware/auth.js';
+import { ownedBy } from '../utils/ownership.js';
 import { extractTextFromPdf } from '../services/pdfService.js';
 import { runRagMatching } from '../services/ragService.js';
 import { analyzeResumeWithAI, resolveAiConfig } from '../services/aiService.js';
 
 const router = express.Router();
+router.use(requireAuth);
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -110,6 +113,7 @@ router.post('/analyze', upload.single('resume'), async (req, res, next) => {
     });
 
     const recordPayload = {
+      userId: req.user._id,
       fileName: req.file.originalname,
       fileSize: req.file.size,
       pageCount: extracted.pageCount,
@@ -167,15 +171,15 @@ router.get('/history', async (req, res, next) => {
     const q = String(req.query?.q || '').trim();
     const limit = Math.min(50, Math.max(1, Number(req.query?.limit) || 25));
 
-    const filter = q
-      ? {
-          $or: [
-            { fileName: { $regex: q, $options: 'i' } },
-            { jobTitle: { $regex: q, $options: 'i' } },
-            { detectedRole: { $regex: q, $options: 'i' } },
-          ],
-        }
-      : {};
+    const filter = ownedBy(req.user._id);
+    if (q) {
+      const escapedQuery = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter.$or = [
+        { fileName: { $regex: escapedQuery, $options: 'i' } },
+        { jobTitle: { $regex: escapedQuery, $options: 'i' } },
+        { detectedRole: { $regex: escapedQuery, $options: 'i' } },
+      ];
+    }
 
     const items = await Analysis.find(filter)
       .sort({ createdAt: -1 })
@@ -206,7 +210,7 @@ router.get('/history/:id', async (req, res, next) => {
       return res.status(400).json({ error: 'Invalid analysis ID format.' });
     }
 
-    const doc = await Analysis.findById(id).lean();
+    const doc = await Analysis.findOne(ownedBy(req.user._id, { _id: id })).lean();
     if (!doc) {
       return res.status(404).json({ error: 'Analysis record not found.' });
     }
@@ -232,7 +236,7 @@ router.delete('/history/:id', async (req, res, next) => {
       return res.status(400).json({ error: 'Invalid analysis ID format.' });
     }
 
-    const deleted = await Analysis.findByIdAndDelete(id);
+    const deleted = await Analysis.findOneAndDelete(ownedBy(req.user._id, { _id: id }));
     if (!deleted) {
       return res.status(404).json({ error: 'Analysis record not found.' });
     }

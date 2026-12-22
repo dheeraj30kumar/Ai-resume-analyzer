@@ -3,7 +3,10 @@ const API_BASE = '/api/interview';
 async function handleResponse(res) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || `Request failed with status ${res.status}`);
+    if (res.status === 401) window.dispatchEvent(new Event('resumeiq:auth-expired'));
+    const error = new Error(data.error || `Request failed with status ${res.status}`);
+    error.status = res.status;
+    throw error;
   }
   return data;
 }
@@ -68,6 +71,23 @@ export async function regenerateInterviewQuestion({
       model,
       apiKey: apiKey || undefined,
     }),
+  });
+  return handleResponse(res);
+}
+
+export async function fetchInterviewHistory() {
+  const res = await fetch(`${API_BASE}/history`);
+  return handleResponse(res);
+}
+
+export async function fetchInterviewSession(id) {
+  const res = await fetch(`${API_BASE}/history/${encodeURIComponent(id)}`);
+  return handleResponse(res);
+}
+
+export async function deleteInterviewSession(id) {
+  const res = await fetch(`${API_BASE}/history/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
   });
   return handleResponse(res);
 }

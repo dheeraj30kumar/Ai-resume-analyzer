@@ -2,18 +2,16 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Custom Palette from user-uploaded swatches:
-   #3BAA61 (Botanical Green) | #F08883 (Coral Rose) | #C0ADE9 (Soft Lavender)
-   #D88B78 (Warm Terracotta) | #BDBF7A (Sage Olive) */
+/* Warm accent themes with soft pastel surfaces. */
 
 :root,
-[data-theme="green"] {
-  --accent-50: #eef9f2;
-  --accent-500: #3baa61;
-  --accent-600: #329453;
-  --accent-700: #287a44;
+[data-theme="deep-peach"] {
+  --accent-50: #fff1eb;
+  --accent-500: #b45336;
+  --accent-600: #9f452d;
+  --accent-700: #803722;
   --accent-on: #ffffff;
-  --accent-glow: rgba(59, 170, 97, 0.2);
+  --accent-glow: rgba(180, 83, 54, 0.22);
 }
 
 [data-theme="coral"] {
@@ -80,8 +78,38 @@
 .accent-border {
   border-color: var(--accent-500);
 }
+.accent-ring {
+  --tw-ring-color: var(--accent-500);
+}
+.accent-focus:focus {
+  border-color: var(--accent-500);
+  box-shadow: 0 0 0 2px var(--accent-glow);
+  outline: none;
+}
+.accent-hover:hover {
+  border-color: color-mix(in srgb, var(--accent-500) 45%, #cbd5e1);
+}
 .app-ambient-bg {
   background-image: radial-gradient(ellipse 80% 42% at 50% -10%, var(--accent-glow), transparent);
+}
+
+:root:not(.dark) .app-ambient-bg {
+  background-color: #f3f1ee;
+  background-image:
+    radial-gradient(ellipse 38% 32% at 8% 8%, rgba(246, 218, 180, 0.46), transparent 78%),
+    radial-gradient(ellipse 38% 32% at 92% 14%, rgba(215, 205, 239, 0.4), transparent 78%),
+    radial-gradient(ellipse 46% 38% at 64% 94%, rgba(239, 218, 204, 0.42), transparent 80%),
+    linear-gradient(135deg, #faf8f5 0%, #f0eeec 52%, #f5f2ef 100%);
+  background-attachment: fixed;
+}
+
+:root:not(.dark) .app-ambient-bg .bg-white {
+  background-color: rgba(255, 255, 255, 0.92);
+}
+
+:root:not(.dark) .app-ambient-bg main .rounded-2xl.bg-white {
+  border-color: color-mix(in srgb, var(--accent-500) 16%, #e2e8f0);
+  box-shadow: 0 12px 28px -28px color-mix(in srgb, var(--accent-700) 48%, transparent);
 }
 
 /* High-contrast dark mode text & surface enhancements */

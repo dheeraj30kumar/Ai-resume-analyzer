@@ -1,7 +1,7 @@
 import { X, KeyRound, Sparkles, Cpu, Palette } from 'lucide-react';
 
 const THEME_OPTIONS = [
-  { id: 'green', label: 'Green', hex: '#3BAA61' },
+  { id: 'deep-peach', label: 'Deep Peach', hex: '#B45336' },
   { id: 'coral', label: 'Coral', hex: '#F08883' },
   { id: 'lavender', label: 'Lavender', hex: '#C0ADE9' },
   { id: 'terracotta', label: 'Terracotta', hex: '#D88B78' },
@@ -14,7 +14,7 @@ export function SettingsModal({
   settings,
   onChange,
   health,
-  accentTheme = 'green',
+  accentTheme = 'deep-peach',
   onAccentThemeChange,
 }) {
   if (!isOpen) return null;

@@ -16,6 +16,7 @@ const questionSchema = new mongoose.Schema(
 
 const interviewSessionSchema = new mongoose.Schema(
   {
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     fileName: { type: String, default: 'Resume Text' },
     jobRole: { type: String, required: true, trim: true },
     categories: { type: [String], default: [] },
@@ -37,5 +38,6 @@ const interviewSessionSchema = new mongoose.Schema(
 );
 
 interviewSessionSchema.index({ createdAt: -1 });
+interviewSessionSchema.index({ userId: 1, createdAt: -1 });
 
 export const InterviewSession = mongoose.model('InterviewSession', interviewSessionSchema);

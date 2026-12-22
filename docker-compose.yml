@@ -1,4 +1,20 @@
 services:
+  # MongoDB database
+  mongodb:
+    image: mongo:7
+    container_name: llm-mongodb
+    restart: unless-stopped
+    volumes:
+      - mongodb-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - llm-network
+
   # Backend Node.js application
   backend:
     build:
@@ -18,6 +34,13 @@ services:
     environment:
       NODE_ENV: production
       PORT: 5000
+      MONGODB_URI: mongodb://mongodb:27017/ai_resume_analyzer
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:5173,http://localhost:8080}
+
+    depends_on:
+      mongodb:
+        condition: service_healthy
 
     networks:
       - llm-network
@@ -44,3 +67,6 @@ services:
 networks:
   llm-network:
     driver: bridge
+
+volumes:
+  mongodb-data:

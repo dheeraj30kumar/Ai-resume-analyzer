@@ -3,7 +3,10 @@ const API_BASE = '/api';
 async function handleResponse(res) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || `Request failed with status ${res.status}`);
+    if (res.status === 401) window.dispatchEvent(new Event('resumeiq:auth-expired'));
+    const error = new Error(data.error || `Request failed with status ${res.status}`);
+    error.status = res.status;
+    throw error;
   }
   return data;
 }

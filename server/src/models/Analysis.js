@@ -41,6 +41,7 @@ const ragChunkMatchSchema = new mongoose.Schema(
 
 const analysisSchema = new mongoose.Schema(
   {
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     fileName: { type: String, required: true, trim: true },
     fileSize: { type: Number, default: 0 },
     pageCount: { type: Number, default: 1 },
@@ -97,6 +98,7 @@ const analysisSchema = new mongoose.Schema(
 );
 
 analysisSchema.index({ createdAt: -1 });
+analysisSchema.index({ userId: 1, createdAt: -1 });
 analysisSchema.index({ jobTitle: 'text', fileName: 'text', detectedRole: 'text' });
 
 export const Analysis = mongoose.model('Analysis', analysisSchema);

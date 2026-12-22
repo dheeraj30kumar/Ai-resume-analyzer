@@ -17,7 +17,7 @@ export function HistorySidebar({
     <aside className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
       <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
         <div className="flex items-center gap-2">
-          <Database className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+          <Database className="accent-text h-4 w-4" />
           <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Analysis History</h2>
         </div>
         <button
@@ -37,7 +37,7 @@ export function HistorySidebar({
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Search filename or role..."
-          className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-800"
+          className="accent-focus w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-800"
         />
       </div>
 
@@ -73,8 +73,8 @@ export function HistorySidebar({
                 onClick={() => onSelect(item._id)}
                 className={`group cursor-pointer rounded-xl border p-3 transition ${
                   active
-                    ? 'border-indigo-500 bg-indigo-50/50 ring-1 ring-indigo-500'
-                    : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'
+                    ? 'accent-border accent-soft-bg accent-ring ring-1'
+                    : 'accent-hover border-slate-200 bg-white hover:bg-slate-50/70'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">

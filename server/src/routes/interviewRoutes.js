@@ -1,7 +1,10 @@
 import express from 'express';
 import multer from 'multer';
+import mongoose from 'mongoose';
 import { isDbConnected } from '../config/db.js';
 import { InterviewSession } from '../models/InterviewSession.js';
+import { requireAuth } from '../middleware/auth.js';
+import { ownedBy } from '../utils/ownership.js';
 import { extractTextFromResume } from '../services/pdfService.js';
 import {
   INTERVIEW_CATEGORIES,
@@ -12,6 +15,7 @@ import {
 } from '../services/aiService.js';
 
 const router = express.Router();
+router.use(requireAuth);
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -55,6 +59,59 @@ function parseCategories(raw) {
   }
   return list.filter((c) => INTERVIEW_CATEGORIES.includes(c));
 }
+
+router.get('/history', async (req, res, next) => {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ error: 'MongoDB is currently disconnected.' });
+    }
+    const limit = Math.min(50, Math.max(1, Number(req.query?.limit) || 25));
+    const items = await InterviewSession.find(ownedBy(req.user._id))
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .select('fileName jobRole categories difficulty requestedCount provider modelUsed createdAt')
+      .lean();
+    return res.json({ items });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/history/:id', async (req, res, next) => {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ error: 'MongoDB is currently disconnected.' });
+    }
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid interview session ID format.' });
+    }
+    const session = await InterviewSession.findOne(
+      ownedBy(req.user._id, { _id: req.params.id })
+    ).lean();
+    if (!session) return res.status(404).json({ error: 'Interview session not found.' });
+    return res.json({ session });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.delete('/history/:id', async (req, res, next) => {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ error: 'MongoDB is currently disconnected.' });
+    }
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid interview session ID format.' });
+    }
+    const deleted = await InterviewSession.findOneAndDelete(
+      ownedBy(req.user._id, { _id: req.params.id })
+    );
+    if (!deleted) return res.status(404).json({ error: 'Interview session not found.' });
+    return res.json({ deletedId: req.params.id });
+  } catch (err) {
+    return next(err);
+  }
+});
 
 /**
  * POST /api/interview/generate
@@ -137,6 +194,7 @@ router.post('/generate', upload.single('resume'), async (req, res, next) => {
     });
 
     const sessionPayload = {
+      userId: req.user._id,
       fileName,
       jobRole,
       categories,
