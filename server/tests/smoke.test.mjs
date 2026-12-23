@@ -2,7 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractTextFromPdf } from '../src/services/pdfService.js';
 import { runRagMatching, chunkResumeText, extractJobRequirements } from '../src/services/ragService.js';
-import { resolveAiConfig, extractApiErrorDetails } from '../src/services/aiService.js';
+import {
+  resolveAiConfig,
+  extractApiErrorDetails,
+  normalizeInterviewEvaluation,
+} from '../src/services/aiService.js';
+import {
+  getPublicRecordingMetadata,
+  getRecordingExpiryDate,
+  INTERVIEW_RECORDING_RETENTION_MS,
+  MAX_INTERVIEW_RECORDING_BYTES,
+} from '../src/services/interviewRecordingService.js';
 
 function createSamplePdfBuffer(textLines) {
   const escaped = textLines.map((line) =>
@@ -119,4 +129,77 @@ test('extractApiErrorDetails parses Gemini JSON 503 error cleanly', () => {
   assert.equal(details.statusCode, 503);
   assert.equal(details.retryable, true);
   assert.equal(details.message, 'This model is currently experiencing high demand.');
+});
+
+test('full interview evaluations normalize every answer and clamp scores', () => {
+  const questions = [{ id: 'q1' }, { id: 'q2' }];
+  const result = normalizeInterviewEvaluation({
+    overallScore: 140,
+    summary: '  Clear examples overall.  ',
+    strengths: ['Specific result', 'specific result'],
+    improvements: ['Add more detail'],
+    evaluations: [
+      {
+        questionIndex: 0,
+        score: 120,
+        feedback: '  Strong example.  ',
+        strengths: ['Specific result'],
+      },
+      {
+        questionIndex: 1,
+        score: -5,
+        feedback: 'Needs an example.',
+        improvements: ['Add more detail'],
+      },
+    ],
+  }, questions);
+
+  assert.deepEqual(result, {
+    overallScore: 100,
+    summary: 'Clear examples overall.',
+    strengths: ['Specific result'],
+    improvements: ['Add more detail'],
+    evaluations: [
+      {
+        questionId: 'q1',
+        questionIndex: 0,
+        score: 100,
+        feedback: 'Strong example.',
+        strengths: ['Specific result'],
+        improvements: [],
+      },
+      {
+        questionId: 'q2',
+        questionIndex: 1,
+        score: 0,
+        feedback: 'Needs an example.',
+        strengths: [],
+        improvements: ['Add more detail'],
+      },
+    ],
+  });
+  assert.throws(
+    () => normalizeInterviewEvaluation({}, questions),
+    /did not evaluate every interview answer/
+  );
+});
+
+test('recording metadata expires after 30 days and hides storage IDs', () => {
+  const uploadedAt = new Date('2026-02-01T10:00:00.000Z');
+  const expiresAt = getRecordingExpiryDate(uploadedAt);
+  assert.equal(expiresAt.getTime() - uploadedAt.getTime(), INTERVIEW_RECORDING_RETENTION_MS);
+  assert.equal(INTERVIEW_RECORDING_RETENTION_MS, 30 * 24 * 60 * 60 * 1000);
+  assert.equal(MAX_INTERVIEW_RECORDING_BYTES, 150 * 1024 * 1024);
+
+  const metadata = getPublicRecordingMetadata({
+    fileId: 'private-gridfs-id',
+    uploadedAt,
+    expiresAt,
+  }, uploadedAt);
+  assert.deepEqual(metadata, { available: true, uploadedAt, expiresAt });
+  assert.deepEqual(
+    getPublicRecordingMetadata({ fileId: 'private-gridfs-id', expiresAt }, expiresAt),
+    { available: false, uploadedAt: null, expiresAt }
+  );
+  assert.equal(Object.hasOwn(metadata, 'fileId'), false);
 });

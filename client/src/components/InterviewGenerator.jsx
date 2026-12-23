@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import {
   UploadCloud,
   FileText,
@@ -18,15 +18,10 @@ import {
   AlertCircle,
   MessageSquarePlus,
   X,
-  Clock,
-  Trash2,
 } from 'lucide-react';
 import {
   generateInterviewQuestions,
   regenerateInterviewQuestion,
-  fetchInterviewHistory,
-  fetchInterviewSession,
-  deleteInterviewSession,
 } from '../api/interviewApi';
 import { exportInterviewToPdf } from '../utils/exportInterviewPdf';
 
@@ -57,7 +52,7 @@ const CATEGORY_STYLES = {
   'Role-Specific': 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200',
 };
 
-export function InterviewGenerator({ settings, currentAnalysis, dbConnected }) {
+export function InterviewGenerator({ settings, currentAnalysis }) {
   const inputRef = useRef(null);
   const [file, setFile] = useState(null);
   const [useExistingResume, setUseExistingResume] = useState(false);
@@ -75,8 +70,6 @@ export function InterviewGenerator({ settings, currentAnalysis, dbConnected }) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState('');
   const [session, setSession] = useState(null);
-  const [historyItems, setHistoryItems] = useState([]);
-  const [historyError, setHistoryError] = useState('');
   const [activeResumeText, setActiveResumeText] = useState('');
 
   const [categoryFilter, setCategoryFilter] = useState('All');
@@ -87,24 +80,6 @@ export function InterviewGenerator({ settings, currentAnalysis, dbConnected }) {
   const [copiedAll, setCopiedAll] = useState(false);
 
   const hasLoadedAnalysis = Boolean(currentAnalysis?.extractedText);
-
-  useEffect(() => {
-    if (!dbConnected) return undefined;
-    let active = true;
-    fetchInterviewHistory()
-      .then(({ items }) => {
-        if (active) {
-          setHistoryItems(items || []);
-          setHistoryError('');
-        }
-      })
-      .catch((err) => {
-        if (active) setHistoryError(err.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, [dbConnected]);
 
   const handleFileSelect = (selected) => {
     if (!selected) return;
@@ -175,43 +150,10 @@ export function InterviewGenerator({ settings, currentAnalysis, dbConnected }) {
       setCategoryFilter('All');
       setVisibleHints({});
       setVisibleAnswers({});
-      if (res.savedToDb) {
-        try {
-          const history = await fetchInterviewHistory();
-          setHistoryItems(history.items || []);
-          setHistoryError('');
-        } catch (err) {
-          setHistoryError(err.message);
-        }
-      }
     } catch (err) {
       setError(err.message || 'Failed to generate interview questions.');
     } finally {
       setIsGenerating(false);
-    }
-  };
-
-  const handleSelectHistory = async (id) => {
-    setError('');
-    try {
-      const { session: savedSession } = await fetchInterviewSession(id);
-      setSession(savedSession);
-      setActiveResumeText('');
-      setCategoryFilter('All');
-      setVisibleHints({});
-      setVisibleAnswers({});
-    } catch (err) {
-      setError(err.message || 'Failed to load interview session.');
-    }
-  };
-
-  const handleDeleteHistory = async (id) => {
-    try {
-      await deleteInterviewSession(id);
-      setHistoryItems((items) => items.filter((item) => item._id !== id));
-      if (session?._id === id) setSession(null);
-    } catch (err) {
-      setHistoryError(err.message || 'Failed to delete interview session.');
     }
   };
 
@@ -522,60 +464,6 @@ export function InterviewGenerator({ settings, currentAnalysis, dbConnected }) {
           </div>
         </div>
       </div>
-
-      {/* Saved Interview Sessions */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Interview History</h2>
-            <p className="mt-0.5 text-xs text-slate-500">Saved sessions from your account</p>
-          </div>
-          <Clock className="accent-text h-4 w-4" />
-        </div>
-        {historyError && <p role="alert" className="mt-3 text-xs text-rose-700">{historyError}</p>}
-        {!dbConnected ? (
-          <p className="mt-3 rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
-            Connect MongoDB to save and browse interview sessions.
-          </p>
-        ) : historyItems.length === 0 ? (
-          <p className="mt-3 rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
-            Generated interview sessions will appear here.
-          </p>
-        ) : (
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            {historyItems.map((item) => (
-              <div
-                key={item._id}
-                className={`flex items-center gap-2 rounded-xl border p-3 transition ${
-                  session?._id === item._id
-                    ? 'accent-border accent-soft-bg'
-                    : 'accent-hover border-slate-200 bg-white'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => handleSelectHistory(item._id)}
-                  className="min-w-0 flex-1 text-left"
-                >
-                  <span className="block truncate text-xs font-semibold text-slate-900">{item.jobRole}</span>
-                  <span className="mt-0.5 block truncate text-[11px] text-slate-500">
-                    {item.fileName} · {item.requestedCount} questions · {new Date(item.createdAt).toLocaleDateString()}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteHistory(item._id)}
-                  title="Delete interview session"
-                  aria-label={`Delete interview session for ${item.jobRole}`}
-                  className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
 
       {/* Results Section */}
       {session && (

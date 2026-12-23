@@ -23,6 +23,7 @@ export async function generateInterviewQuestions({
   provider,
   model,
   apiKey,
+  recordingConsent = false,
 }) {
   const formData = new FormData();
   if (file) formData.append('resume', file);
@@ -38,8 +39,22 @@ export async function generateInterviewQuestions({
   formData.append('provider', provider);
   if (model) formData.append('model', model);
   if (apiKey) formData.append('apiKey', apiKey);
+  if (recordingConsent) formData.append('recordingConsent', 'true');
 
   const res = await fetch(`${API_BASE}/generate`, {
+    method: 'POST',
+    body: formData,
+  });
+  return handleResponse(res);
+}
+
+export async function uploadInterviewRecording({ sessionId, recording }) {
+  const formData = new FormData();
+  const extension = recording.type.includes('mp4') ? 'mp4' : 'webm';
+  formData.append('consent', 'true');
+  formData.append('recording', recording, `interview-recording.${extension}`);
+
+  const res = await fetch(`${API_BASE}/${encodeURIComponent(sessionId)}/recording`, {
     method: 'POST',
     body: formData,
   });
@@ -75,19 +90,25 @@ export async function regenerateInterviewQuestion({
   return handleResponse(res);
 }
 
-export async function fetchInterviewHistory() {
-  const res = await fetch(`${API_BASE}/history`);
-  return handleResponse(res);
-}
-
-export async function fetchInterviewSession(id) {
-  const res = await fetch(`${API_BASE}/history/${encodeURIComponent(id)}`);
-  return handleResponse(res);
-}
-
-export async function deleteInterviewSession(id) {
-  const res = await fetch(`${API_BASE}/history/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
+export async function evaluateInterview({
+  sessionId,
+  jobRole,
+  questions,
+  provider,
+  model,
+  apiKey,
+}) {
+  const res = await fetch(`${API_BASE}/evaluate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId,
+      jobRole,
+      questions,
+      provider,
+      model,
+      apiKey: apiKey || undefined,
+    }),
   });
   return handleResponse(res);
 }

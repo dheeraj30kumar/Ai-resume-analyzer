@@ -29,3 +29,6 @@ export const fetchAdminInterviews = (options) =>
 
 export const fetchAdminInterview = (id) =>
   request(`/interviews/${encodeURIComponent(id)}`);
+
+export const getAdminInterviewRecordingUrl = (id) =>
+  `${API_BASE}/interviews/${encodeURIComponent(id)}/recording`;

@@ -11,6 +11,7 @@ import adminRoutes from './src/routes/adminRoutes.js';
 import analyzeRoutes from './src/routes/analyzeRoutes.js';
 import interviewRoutes from './src/routes/interviewRoutes.js';
 import { isEmailDeliveryConfigured, isJwtConfigured } from './src/services/authService.js';
+import { cleanupExpiredInterviewRecordings } from './src/services/interviewRecordingService.js';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
@@ -60,6 +61,9 @@ app.use('/api/interview', interviewRoutes);
 app.use((err, _req, res, _next) => {
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
+      if (err.field === 'recording') {
+        return res.status(413).json({ error: 'Interview recording exceeds the 150 MB size limit.' });
+      }
       return res.status(400).json({ error: 'PDF file exceeds the 10 MB size limit.' });
     }
     return res.status(400).json({ error: err.message });
@@ -73,11 +77,22 @@ app.use((err, _req, res, _next) => {
   return res.status(statusCode).json({ error: message });
 });
 
-function start() {
+async function start() {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`[Server] AI Resume Analyzer API running at http://localhost:${PORT}`);
   });
-  connectDB();
+  await connectDB();
+  const cleanup = () => {
+    cleanupExpiredInterviewRecordings().catch((error) => {
+      console.error('[Interview recording] Expiry cleanup failed:', error);
+    });
+  };
+  cleanup();
+  const cleanupTimer = setInterval(cleanup, 60 * 60 * 1000);
+  cleanupTimer.unref();
 }
 
-start();
+start().catch((error) => {
+  console.error('[Server] Startup failed:', error);
+  process.exitCode = 1;
+});

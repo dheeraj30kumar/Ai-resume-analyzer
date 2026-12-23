@@ -1,14 +1,26 @@
 import express from 'express';
 import multer from 'multer';
 import mongoose from 'mongoose';
+import { createReadStream } from 'node:fs';
+import { unlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { pipeline } from 'node:stream/promises';
 import { isDbConnected } from '../config/db.js';
 import { InterviewSession } from '../models/InterviewSession.js';
 import { requireAuth } from '../middleware/auth.js';
 import { ownedBy } from '../utils/ownership.js';
 import { extractTextFromResume } from '../services/pdfService.js';
 import {
+  deleteInterviewRecording,
+  getInterviewRecordingBucket,
+  getRecordingExpiryDate,
+  MAX_INTERVIEW_RECORDING_BYTES,
+} from '../services/interviewRecordingService.js';
+import {
   INTERVIEW_CATEGORIES,
   INTERVIEW_DIFFICULTIES,
+  evaluateInterviewWithAI,
   generateInterviewQuestionsWithAI,
   regenerateSingleQuestionWithAI,
   resolveAiConfig,
@@ -40,6 +52,35 @@ const upload = multer({
   },
 });
 
+const recordingUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, tmpdir()),
+    filename: (_req, file, cb) => {
+      const extension = file.mimetype === 'video/mp4' ? '.mp4' : '.webm';
+      cb(null, `${randomUUID()}${extension}`);
+    },
+  }),
+  limits: { fileSize: MAX_INTERVIEW_RECORDING_BYTES },
+  fileFilter: (_req, file, cb) => {
+    if (['video/webm', 'video/mp4'].includes(file.mimetype)) {
+      cb(null, true);
+      return;
+    }
+    const error = new Error('Interview recordings must be WebM or MP4 video.');
+    error.statusCode = 400;
+    cb(error);
+  },
+});
+
+async function removeTemporaryUpload(path) {
+  if (!path) return;
+  try {
+    await unlink(path);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
+
 function parseCategories(raw) {
   let list = [];
   if (Array.isArray(raw)) {
@@ -59,59 +100,6 @@ function parseCategories(raw) {
   }
   return list.filter((c) => INTERVIEW_CATEGORIES.includes(c));
 }
-
-router.get('/history', async (req, res, next) => {
-  try {
-    if (!isDbConnected()) {
-      return res.status(503).json({ error: 'MongoDB is currently disconnected.' });
-    }
-    const limit = Math.min(50, Math.max(1, Number(req.query?.limit) || 25));
-    const items = await InterviewSession.find(ownedBy(req.user._id))
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .select('fileName jobRole categories difficulty requestedCount provider modelUsed createdAt')
-      .lean();
-    return res.json({ items });
-  } catch (err) {
-    return next(err);
-  }
-});
-
-router.get('/history/:id', async (req, res, next) => {
-  try {
-    if (!isDbConnected()) {
-      return res.status(503).json({ error: 'MongoDB is currently disconnected.' });
-    }
-    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
-      return res.status(400).json({ error: 'Invalid interview session ID format.' });
-    }
-    const session = await InterviewSession.findOne(
-      ownedBy(req.user._id, { _id: req.params.id })
-    ).lean();
-    if (!session) return res.status(404).json({ error: 'Interview session not found.' });
-    return res.json({ session });
-  } catch (err) {
-    return next(err);
-  }
-});
-
-router.delete('/history/:id', async (req, res, next) => {
-  try {
-    if (!isDbConnected()) {
-      return res.status(503).json({ error: 'MongoDB is currently disconnected.' });
-    }
-    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
-      return res.status(400).json({ error: 'Invalid interview session ID format.' });
-    }
-    const deleted = await InterviewSession.findOneAndDelete(
-      ownedBy(req.user._id, { _id: req.params.id })
-    );
-    if (!deleted) return res.status(404).json({ error: 'Interview session not found.' });
-    return res.json({ deletedId: req.params.id });
-  } catch (err) {
-    return next(err);
-  }
-});
 
 /**
  * POST /api/interview/generate
@@ -204,6 +192,9 @@ router.post('/generate', upload.single('resume'), async (req, res, next) => {
       modelUsed: result.modelUsed,
       resumeProfile: result.resumeProfile,
       questions: result.questions,
+      recording: req.body?.recordingConsent === 'true'
+        ? { consentedAt: new Date() }
+        : null,
     };
 
     let savedToDb = false;
@@ -218,6 +209,183 @@ router.post('/generate', upload.single('resume'), async (req, res, next) => {
       resumeText,
       savedToDb,
     });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/:id/recording', recordingUpload.single('recording'), async (req, res, next) => {
+  let uploadedFileId = null;
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ error: 'MongoDB is currently disconnected.' });
+    }
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid interview session ID format.' });
+    }
+    if (req.body?.consent !== 'true') {
+      return res.status(400).json({ error: 'Recording consent is required.' });
+    }
+    if (!req.file || req.file.size === 0) {
+      return res.status(400).json({ error: 'A completed interview recording is required.' });
+    }
+
+    const session = await InterviewSession.findOne(
+      ownedBy(req.user._id, { _id: req.params.id })
+    );
+    if (!session) return res.status(404).json({ error: 'Interview session not found.' });
+    if (!session.recording?.consentedAt) {
+      return res.status(403).json({ error: 'This interview session has no recorded consent.' });
+    }
+    if (session.recording.fileId) {
+      return res.json({
+        uploaded: true,
+        expiresAt: session.recording.expiresAt,
+      });
+    }
+
+    const uploadedAt = new Date();
+    const expiresAt = getRecordingExpiryDate(uploadedAt);
+    const bucket = getInterviewRecordingBucket();
+    const uploadStream = bucket.openUploadStream(
+      `interview-${session._id}${req.file.mimetype === 'video/mp4' ? '.mp4' : '.webm'}`,
+      {
+        contentType: req.file.mimetype,
+        metadata: {
+          sessionId: String(session._id),
+          userId: String(req.user._id),
+          contentType: req.file.mimetype,
+          expiresAt,
+        },
+      }
+    );
+
+    await pipeline(createReadStream(req.file.path), uploadStream);
+    uploadedFileId = uploadStream.id;
+    const update = await InterviewSession.updateOne(
+      {
+        _id: session._id,
+        userId: req.user._id,
+        'recording.consentedAt': { $exists: true },
+        'recording.fileId': null,
+      },
+      {
+        $set: {
+          'recording.fileId': uploadedFileId,
+          'recording.contentType': req.file.mimetype,
+          'recording.size': req.file.size,
+          'recording.uploadedAt': uploadedAt,
+          'recording.expiresAt': expiresAt,
+        },
+      }
+    );
+    if (update.modifiedCount !== 1) {
+      await deleteInterviewRecording(uploadedFileId);
+      uploadedFileId = null;
+      return res.status(409).json({ error: 'This interview recording was already saved.' });
+    }
+
+    uploadedFileId = null;
+    return res.status(201).json({ uploaded: true, expiresAt });
+  } catch (error) {
+    if (uploadedFileId) {
+      try {
+        await deleteInterviewRecording(uploadedFileId);
+      } catch (cleanupError) {
+        console.error('[Interview recording] Failed to remove an unlinked GridFS upload:', cleanupError);
+      }
+    }
+    return next(error);
+  } finally {
+    try {
+      await removeTemporaryUpload(req.file?.path);
+    } catch (cleanupError) {
+      console.error('[Interview recording] Failed to remove a temporary upload:', cleanupError);
+    }
+  }
+});
+
+router.post('/evaluate', async (req, res, next) => {
+  try {
+    const sessionId = String(req.body?.sessionId || '');
+    const jobRole = String(req.body?.jobRole || '').trim();
+    const rawQuestions = req.body?.questions;
+
+    if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+      return res.status(400).json({ error: 'A valid interview session ID is required.' });
+    }
+    if (jobRole.length < 2 || jobRole.length > 200) {
+      return res.status(400).json({ error: 'Please provide a valid target job role.' });
+    }
+    if (!Array.isArray(rawQuestions) || rawQuestions.length !== 10) {
+      return res.status(400).json({ error: 'Evaluation requires all 10 interview questions.' });
+    }
+    if (!isDbConnected()) {
+      return res.status(503).json({ error: 'MongoDB is currently disconnected.' });
+    }
+    const ownedSession = await InterviewSession.findOne(
+      ownedBy(req.user._id, { _id: sessionId })
+    ).select('_id recording.consentedAt').lean();
+    if (!ownedSession) {
+      return res.status(404).json({ error: 'Interview session not found.' });
+    }
+    if (!ownedSession.recording?.consentedAt) {
+      return res.status(403).json({ error: 'Voice interview recording consent is required.' });
+    }
+
+    const questions = [];
+    for (const [index, rawQuestion] of rawQuestions.entries()) {
+      const question = String(rawQuestion?.question || '').trim();
+      const answer = String(rawQuestion?.answer || '').trim();
+      if (!question || question.length > 2000 || answer.length > 10000) {
+        return res.status(400).json({
+          error: `Question ${index + 1} or its answer is invalid or too long.`,
+        });
+      }
+
+      const requestedCategory = String(rawQuestion?.category || 'Technical').trim();
+      const expectedAnswerPoints = Array.isArray(rawQuestion?.expectedAnswerPoints)
+        ? rawQuestion.expectedAnswerPoints
+            .filter((point) => typeof point === 'string')
+            .map((point) => point.trim().slice(0, 500))
+            .filter(Boolean)
+            .slice(0, 8)
+        : [];
+      questions.push({
+        id: String(rawQuestion?.id || `question-${index + 1}`).slice(0, 100),
+        question,
+        answer,
+        category: INTERVIEW_CATEGORIES.includes(requestedCategory)
+          ? requestedCategory
+          : 'Technical',
+        expectedAnswerPoints,
+      });
+    }
+
+    const aiConfig = resolveAiConfig({
+      provider: req.body?.provider,
+      model: req.body?.model,
+      apiKey: req.body?.apiKey,
+    });
+
+    const evaluation = await evaluateInterviewWithAI({
+      jobRole,
+      questions,
+      provider: aiConfig.provider,
+      apiKey: aiConfig.apiKey,
+      model: aiConfig.model,
+    });
+
+    const savedSession = await InterviewSession.findOneAndUpdate(
+      ownedBy(req.user._id, { _id: sessionId }),
+      { $set: { voiceEvaluation: { ...evaluation, evaluatedAt: new Date() } } },
+      { new: true, runValidators: true, projection: '_id' }
+    );
+    if (!savedSession) {
+      return res.status(404).json({ error: 'Interview session not found.' });
+    }
+
+    return res.json(evaluation);
   } catch (err) {
     return next(err);
   }

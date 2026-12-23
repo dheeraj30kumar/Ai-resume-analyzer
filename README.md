@@ -14,7 +14,8 @@ Full-stack AI Resume Analyzer built with React, Tailwind CSS, Node.js, Express, 
 8. **MongoDB History**: Saves full analysis reports to MongoDB with searchable history, detail loading, and deletion.
 9. **RAG & Embeddings**: Chunks the resume, extracts JD requirement clauses, generates embeddings (`gemini-embedding-001` / `text-embedding-3-small`, with automatic local TF-IDF cosine fallback), and grounds LLM evaluation in retrieved resume chunks.
 10. **Accounts & Data Isolation**: Email-verified registration with expiring one-time codes, secure login/logout, password recovery, account profiles/deletion, and allowlisted administrator permissions. Resume analyses and interview sessions are scoped to their owner.
-11. **Interview History**: Browse and delete saved interview sessions associated with the signed-in account.
+11. **Admin-only Interview History**: Administrators can review saved interview sessions across users; regular users cannot browse past interview sessions.
+12. **AI Voice Interview**: A separate app mode that generates ten mixed technical, HR, project, and behavioral questions from a PDF/DOCX resume. Explicit consent, camera, and microphone are required; candidates answer by speaking, with a 90-second limit per question and one combined evaluation after the interview. Scores and feedback are saved for administrator review, while candidates see their immediate results. A single audio/video recording is stored in MongoDB GridFS for 30 days and is playable only from the administrator's interview history. Expired recordings are removed from GridFS by the server's cleanup job.
 
 ## Project Structure
 
@@ -54,7 +55,7 @@ Generate a unique JWT secret locally; do not commit real credentials. Registrati
 
 ### Administrator access
 
-Add one or more verified administrator email addresses to `ADMIN_EMAILS` as a comma-separated list. On the sign-in screen, choose **Admin login** and use an allowlisted email and its password; the server verifies admin access before creating a session. After login, the **Admin** view shows searchable, paginated resume analyses and interview sessions across users. Selecting an analysis opens its full report and extracted resume text. This view is read-only; normal users continue to see only their own history.
+Add one or more verified administrator email addresses to `ADMIN_EMAILS` as a comma-separated list. On the sign-in screen, choose **Admin login** and use an allowlisted email and its password; the server verifies admin access before creating a session. After login, the **Admin** view shows searchable, paginated resume analyses and interview sessions across users. Selecting an analysis opens its full report and extracted resume text; selecting an interview opens its questions, AI voice score and feedback, and, when available, the private recording. This view is read-only; normal users see only their own resume-analysis history, while interview history, voice scores, and interview recordings are administrator-only.
 
 After updating `server/.env`, rebuild and restart the backend with `docker compose up -d --build backend`. For local development, stop and restart `npm run dev` in `server` so the authentication routes and environment settings are loaded.
 

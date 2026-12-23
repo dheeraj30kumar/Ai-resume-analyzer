@@ -8,6 +8,7 @@ import {
   Search,
   ShieldCheck,
   UserRound,
+  Video,
   X,
 } from 'lucide-react';
 import { AnalysisDashboard } from './AnalysisDashboard';
@@ -16,6 +17,7 @@ import {
   fetchAdminAnalysis,
   fetchAdminInterviews,
   fetchAdminInterview,
+  getAdminInterviewRecordingUrl,
 } from '../api/adminApi';
 
 const PAGE_SIZE = 20;
@@ -30,8 +32,34 @@ function ownerEmail(record) {
 
 function InterviewDetails({ session }) {
   const profile = session.resumeProfile || {};
+  const evaluation = session.voiceEvaluation;
   return (
     <div className="space-y-4">
+      {session.recording?.available ? (
+        <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+          <div className="flex items-center justify-between gap-3">
+            <h4 className="flex items-center gap-2 text-sm font-semibold text-emerald-900">
+              <Video className="h-4 w-4" />
+              Private interview recording
+            </h4>
+            <span className="text-xs text-emerald-800">
+              Available until {new Date(session.recording.expiresAt).toLocaleDateString()}
+            </span>
+          </div>
+          <video
+            controls
+            preload="metadata"
+            src={getAdminInterviewRecordingUrl(session._id)}
+            className="mt-3 aspect-video w-full rounded-lg bg-slate-950"
+          >
+            Video playback is not supported by this browser.
+          </video>
+        </section>
+      ) : session.recording?.uploadedAt ? (
+        <p className="rounded-lg bg-slate-100 p-3 text-xs text-slate-600">
+          The interview recording has expired and is no longer available.
+        </p>
+      ) : null}
       {profile.candidateSummary && (
         <p className="text-sm leading-relaxed text-slate-700">{profile.candidateSummary}</p>
       )}
@@ -40,6 +68,53 @@ function InterviewDetails({ session }) {
           <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Detected skills</h4>
           <p className="mt-1 text-sm text-slate-700">{profile.detectedSkills.join(', ')}</p>
         </div>
+      )}
+      {evaluation && (
+        <section className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h4 className="text-sm font-semibold text-indigo-950">AI voice interview score</h4>
+              <p className="mt-1 text-xs text-indigo-800">
+                Evaluated {new Date(evaluation.evaluatedAt).toLocaleString()}
+              </p>
+            </div>
+            <span className="rounded-full bg-white px-3 py-1 text-sm font-bold text-indigo-900">
+              {evaluation.overallScore}/100
+            </span>
+          </div>
+          <p className="text-sm leading-relaxed text-slate-700">{evaluation.summary}</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <h5 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Strengths</h5>
+              {evaluation.strengths?.length
+                ? <ul className="mt-1 list-inside list-disc text-xs text-slate-700">{evaluation.strengths.map((item) => <li key={item}>{item}</li>)}</ul>
+                : <p className="mt-1 text-xs text-slate-500">None recorded.</p>}
+            </div>
+            <div>
+              <h5 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Areas to improve</h5>
+              {evaluation.improvements?.length
+                ? <ul className="mt-1 list-inside list-disc text-xs text-slate-700">{evaluation.improvements.map((item) => <li key={item}>{item}</li>)}</ul>
+                : <p className="mt-1 text-xs text-slate-500">None recorded.</p>}
+            </div>
+          </div>
+          <div className="space-y-2 border-t border-indigo-200 pt-3">
+            <h5 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Per-question scores</h5>
+            {(evaluation.evaluations || []).map((item) => {
+              const question = session.questions?.[item.questionIndex];
+              return (
+                <div key={item.questionId} className="rounded-lg bg-white/80 p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="text-xs font-medium text-slate-800">
+                      {question?.question || `Question ${item.questionIndex + 1}`}
+                    </p>
+                    <span className="shrink-0 text-xs font-bold text-indigo-900">{item.score}/100</span>
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600">{item.feedback}</p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
       )}
       <div className="space-y-3">
         <h4 className="text-sm font-semibold text-slate-900">Generated questions ({session.questions?.length || 0})</h4>
@@ -264,7 +339,17 @@ export function AdminDashboard() {
                   <span className="flex items-center gap-3 text-xs text-slate-500">
                     {isAnalysis
                       ? <span className="font-semibold text-slate-700">ATS {item.atsEvaluation?.overallScore ?? 0}</span>
-                      : <span>{item.requestedCount} questions · {item.difficulty}</span>}
+                      : (
+                        <span className="inline-flex items-center gap-2">
+                          {item.recording?.available && <Video className="h-3.5 w-3.5 text-emerald-700" />}
+                          {Number.isFinite(item.voiceEvaluation?.overallScore) && (
+                            <span className="font-semibold text-indigo-700">
+                              Voice {item.voiceEvaluation.overallScore}/100
+                            </span>
+                          )}
+                          {item.requestedCount} questions · {item.difficulty}
+                        </span>
+                      )}
                     <span>{new Date(item.createdAt).toLocaleDateString()}</span>
                   </span>
                 </button>

@@ -6,6 +6,7 @@ import { InterviewSession } from '../models/InterviewSession.js';
 import { User } from '../models/User.js';
 import { isDbConnected } from '../config/db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { deleteInterviewRecording } from '../services/interviewRecordingService.js';
 import {
   clearAuthCookie,
   createOpaqueToken,
@@ -335,6 +336,12 @@ router.delete('/me', requireAuth, async (req, res, next) => {
       }
     }
 
+    const interviewSessions = await InterviewSession.find({ userId: user._id })
+      .select('recording.fileId')
+      .lean();
+    for (const session of interviewSessions) {
+      await deleteInterviewRecording(session.recording?.fileId);
+    }
     await Promise.all([
       Analysis.deleteMany({ userId: user._id }),
       InterviewSession.deleteMany({ userId: user._id }),

@@ -14,6 +14,43 @@ const questionSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const recordingSchema = new mongoose.Schema(
+  {
+    consentedAt: { type: Date, default: null },
+    fileId: { type: mongoose.Schema.Types.ObjectId, default: null },
+    contentType: { type: String, default: '' },
+    size: { type: Number, default: 0 },
+    uploadedAt: { type: Date, default: null },
+    expiresAt: { type: Date, default: null },
+  },
+  { _id: false }
+);
+
+const voiceEvaluationItemSchema = new mongoose.Schema(
+  {
+    questionId: { type: String, required: true },
+    questionIndex: { type: Number, required: true },
+    score: { type: Number, min: 0, max: 100, required: true },
+    feedback: { type: String, required: true },
+    strengths: { type: [String], default: [] },
+    improvements: { type: [String], default: [] },
+  },
+  { _id: false }
+);
+
+const voiceEvaluationSchema = new mongoose.Schema(
+  {
+    overallScore: { type: Number, min: 0, max: 100, required: true },
+    summary: { type: String, required: true },
+    strengths: { type: [String], default: [] },
+    improvements: { type: [String], default: [] },
+    evaluations: { type: [voiceEvaluationItemSchema], default: [] },
+    modelUsed: { type: String, default: '' },
+    evaluatedAt: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
 const interviewSessionSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
@@ -33,6 +70,8 @@ const interviewSessionSchema = new mongoose.Schema(
       projects: { type: [String], default: [] },
     },
     questions: { type: [questionSchema], default: [] },
+    recording: { type: recordingSchema, default: null },
+    voiceEvaluation: { type: voiceEvaluationSchema, default: null },
   },
   { timestamps: true }
 );

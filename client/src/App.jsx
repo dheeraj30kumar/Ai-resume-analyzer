@@ -7,6 +7,7 @@ import {
   AlertCircle,
   CheckCircle2,
   MessageSquareText,
+  Video,
   ShieldCheck,
   Sun,
   Moon,
@@ -27,6 +28,7 @@ import { AnalysisDashboard } from './components/AnalysisDashboard';
 import { HistorySidebar } from './components/HistorySidebar';
 import { SettingsModal } from './components/SettingsModal';
 import { InterviewGenerator } from './components/InterviewGenerator';
+import { VoiceInterviewSetup } from './components/VoiceInterviewSetup';
 import { AuthScreen } from './components/AuthScreen';
 import { AccountModal } from './components/AccountModal';
 import { AdminDashboard } from './components/AdminDashboard';
@@ -352,6 +354,18 @@ export default function App() {
                 <MessageSquareText className="h-3.5 w-3.5" />
                 Interview Prep
               </button>
+              <button
+                type="button"
+                onClick={() => setActiveMode('voice')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  activeMode === 'voice'
+                    ? 'bg-white text-indigo-600 shadow-2xs dark:bg-slate-900 dark:text-indigo-400'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                }`}
+              >
+                <Video className="h-3.5 w-3.5" />
+                Voice Interview
+              </button>
               {authUser.role === 'admin' && (
                 <button
                   type="button"
@@ -434,7 +448,11 @@ export default function App() {
         <AdminDashboard />
       ) : activeMode === 'interview' ? (
         <main className="mx-auto max-w-1440px px-4 py-6 sm:px-6">
-          <InterviewGenerator settings={settings} currentAnalysis={currentAnalysis} dbConnected={dbConnected} />
+          <InterviewGenerator settings={settings} currentAnalysis={currentAnalysis} />
+        </main>
+      ) : activeMode === 'voice' ? (
+        <main className="mx-auto max-w-1440px px-4 py-6 sm:px-6">
+          <VoiceInterviewSetup settings={settings} dbConnected={dbConnected} />
         </main>
       ) : (
         <main className="mx-auto grid max-w-1440px gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12">
