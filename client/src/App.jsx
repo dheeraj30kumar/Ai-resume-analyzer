@@ -7,6 +7,7 @@ import {
   AlertCircle,
   CheckCircle2,
   MessageSquareText,
+  Briefcase,
   Video,
   ShieldCheck,
   Sun,
@@ -32,6 +33,7 @@ import { VoiceInterviewSetup } from './components/VoiceInterviewSetup';
 import { AuthScreen } from './components/AuthScreen';
 import { AccountModal } from './components/AccountModal';
 import { AdminDashboard } from './components/AdminDashboard';
+import { JobRecommendations } from './components/JobRecommendations';
 
 export default function App() {
   const [darkMode, setDarkMode] = useState(() => {
@@ -356,6 +358,18 @@ export default function App() {
               </button>
               <button
                 type="button"
+                onClick={() => setActiveMode('jobs')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  activeMode === 'jobs'
+                    ? 'bg-white text-indigo-600 shadow-2xs dark:bg-slate-900 dark:text-indigo-400'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                }`}
+              >
+                <Briefcase className="h-3.5 w-3.5" />
+                Job Recommendations
+              </button>
+              <button
+                type="button"
                 onClick={() => setActiveMode('voice')}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   activeMode === 'voice'
@@ -453,6 +467,10 @@ export default function App() {
       ) : activeMode === 'voice' ? (
         <main className="mx-auto max-w-1440px px-4 py-6 sm:px-6">
           <VoiceInterviewSetup settings={settings} dbConnected={dbConnected} />
+        </main>
+      ) : activeMode === 'jobs' ? (
+        <main className="mx-auto max-w-1440px px-4 py-6 sm:px-6">
+          <JobRecommendations settings={settings} />
         </main>
       ) : (
         <main className="mx-auto grid max-w-1440px gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12">

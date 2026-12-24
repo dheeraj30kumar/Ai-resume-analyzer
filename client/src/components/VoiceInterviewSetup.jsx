@@ -90,8 +90,13 @@ export function VoiceInterviewSetup({ settings, dbConnected }) {
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true },
-        video: { facingMode: 'user' },
+        audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
+        video: {
+          facingMode: 'user',
+          width: { ideal: 320, max: 320 },
+          height: { ideal: 240, max: 240 },
+          frameRate: { ideal: 15, max: 15 },
+        },
       });
       if (!stream.getAudioTracks().some((track) => track.readyState === 'live')) {
         throw new Error('A working microphone is required for the interview.');
@@ -169,7 +174,7 @@ export function VoiceInterviewSetup({ settings, dbConnected }) {
         </h2>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">
           Complete ten resume-based questions by speaking. Camera and microphone access are required;
-          a single recording is saved for 30 days and is available only in administrator history.
+          a compressed recording up to 20 MB is saved for 30 days and is available only in administrator history.
         </p>
         <ol className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
           {FLOW_STEPS.map((step, index) => (
@@ -281,8 +286,8 @@ export function VoiceInterviewSetup({ settings, dbConnected }) {
               </div>
               <p className="mt-1.5">
                 By consenting, you agree to one audio/video recording of the full interview. It is
-                stored for 30 days, visible only to authorized administrators, and is not used to
-                evaluate your answers.
+                compressed to reduce file size, stored for 30 days, visible only to authorized
+                administrators, and is not used to evaluate your answers.
               </p>
             </div>
             <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">

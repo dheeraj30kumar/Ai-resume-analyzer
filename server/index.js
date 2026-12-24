@@ -10,6 +10,7 @@ import authRoutes from './src/routes/authRoutes.js';
 import adminRoutes from './src/routes/adminRoutes.js';
 import analyzeRoutes from './src/routes/analyzeRoutes.js';
 import interviewRoutes from './src/routes/interviewRoutes.js';
+import jobRoutes from './src/routes/jobRoutes.js';
 import { isEmailDeliveryConfigured, isJwtConfigured } from './src/services/authService.js';
 import { cleanupExpiredInterviewRecordings } from './src/services/interviewRecordingService.js';
 
@@ -56,13 +57,14 @@ app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api', analyzeRoutes);
 app.use('/api/interview', interviewRoutes);
+app.use('/api/jobs', jobRoutes);
 
 // Global error handler including Multer upload errors
 app.use((err, _req, res, _next) => {
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
       if (err.field === 'recording') {
-        return res.status(413).json({ error: 'Interview recording exceeds the 150 MB size limit.' });
+        return res.status(413).json({ error: 'Interview recording exceeds the 50 MB size limit.' });
       }
       return res.status(400).json({ error: 'PDF file exceeds the 10 MB size limit.' });
     }

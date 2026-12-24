@@ -6,6 +6,7 @@ import { User } from '../models/User.js';
 import { isDbConnected } from '../config/db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import {
+  ensureInterviewRecordingSize,
   getInterviewRecordingBucket,
   getPublicRecordingMetadata,
 } from '../services/interviewRecordingService.js';
@@ -151,9 +152,9 @@ router.get('/interviews/:id/recording', async (req, res, next) => {
     }
 
     const session = await InterviewSession.findById(req.params.id)
-      .select('userId recording.fileId recording.contentType recording.expiresAt')
+      .select('userId recording.fileId recording.contentType recording.size recording.expiresAt')
       .lean();
-    const recording = session?.recording;
+    let recording = session?.recording;
     if (!session || !recording?.fileId) {
       return res.status(404).json({ error: 'No interview recording is available.' });
     }
@@ -162,6 +163,7 @@ router.get('/interviews/:id/recording', async (req, res, next) => {
     }
 
     const bucket = getInterviewRecordingBucket();
+    recording = await ensureInterviewRecordingSize(session, bucket);
     const file = await bucket.find({ _id: recording.fileId }).limit(1).next();
     if (
       !file ||
@@ -172,8 +174,8 @@ router.get('/interviews/:id/recording', async (req, res, next) => {
     }
 
     const length = Number(file.length);
-    const contentType = ['video/webm', 'video/mp4'].includes(recording.contentType)
-      ? recording.contentType
+    const contentType = ['video/webm', 'video/mp4'].includes(file.contentType)
+      ? file.contentType
       : 'application/octet-stream';
     const rangeHeader = req.headers.range;
     let start = 0;

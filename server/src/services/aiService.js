@@ -364,6 +364,52 @@ ${resumeText}`;
   };
 }
 
+const JOB_EXPERIENCE_LEVELS = [
+  'Entry-level',
+  'Mid-level',
+  'Senior',
+  'Lead / Manager',
+  'Executive',
+];
+
+export function normalizeJobSearchProfile(raw) {
+  const jobTitle = String(raw?.jobTitle || '').trim().slice(0, 150);
+  if (jobTitle.length < 2) {
+    const error = new Error('Could not identify a target job title from the resume.');
+    error.statusCode = 422;
+    throw error;
+  }
+
+  const requestedLevel = String(raw?.experienceLevel || '').trim();
+  return {
+    jobTitle,
+    technicalSkills: uniqueStrings(raw?.technicalSkills)
+      .map((skill) => skill.slice(0, 60))
+      .slice(0, 20),
+    experienceLevel: JOB_EXPERIENCE_LEVELS.includes(requestedLevel)
+      ? requestedLevel
+      : 'Mid-level',
+  };
+}
+
+export async function extractJobSearchProfileWithAI({
+  resumeText,
+  provider,
+  apiKey,
+  model,
+}) {
+  const { parsed } = await invokeLLMJson({
+    systemInstruction: 'Extract a truthful job-search profile from resume text. Return only JSON with jobTitle, technicalSkills, and experienceLevel. Never infer skills not supported by the resume. Use experienceLevel exactly one of: Entry-level, Mid-level, Senior, Lead / Manager, Executive.',
+    userPrompt: `Identify the best-fit target job title, up to 20 technical skills, and experience level from this resume. Use the candidate's demonstrated work history to estimate level. Do not include personal contact information.\n\nRESUME TEXT:\n${String(resumeText || '').slice(0, 30000)}`,
+    provider,
+    apiKey,
+    model,
+    temperature: 0.1,
+  });
+
+  return normalizeJobSearchProfile(parsed);
+}
+
 export const INTERVIEW_CATEGORIES = [
   'Technical',
   'Project-Based',

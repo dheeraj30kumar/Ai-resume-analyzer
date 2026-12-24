@@ -1,6 +1,9 @@
 # Node.js 22 Alpine base image
 FROM node:22-alpine
 
+# Install FFmpeg for compressing uploaded and legacy interview recordings.
+RUN apk add --no-cache ffmpeg
+
 # Set working directory
 WORKDIR /app
 

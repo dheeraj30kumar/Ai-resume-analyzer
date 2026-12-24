@@ -17,7 +17,7 @@ import { evaluateInterview, uploadInterviewRecording } from '../api/interviewApi
 import { ScoreGauge } from './ScoreGauge';
 
 const QUESTION_SECONDS = 90;
-const MAX_RECORDING_BYTES = 150 * 1024 * 1024;
+const MAX_RECORDING_BYTES = 50 * 1024 * 1024;
 const EMPTY_QUESTIONS = [];
 const FLOW_STEPS = [
   'Upload resume',
@@ -291,7 +291,7 @@ export function VoiceInterview({ session, settings, mediaStream, onExit }) {
           throw new Error('The interview recording is empty. Restart the interview to try again.');
         }
         if (recording.size > MAX_RECORDING_BYTES) {
-          throw new Error('The interview recording exceeds the 150 MB limit and could not be saved.');
+          throw new Error('The interview recording exceeds the 50 MB limit and could not be saved.');
         }
         const recordingResult = await uploadInterviewRecording({
           sessionId: session._id,
@@ -411,8 +411,8 @@ export function VoiceInterview({ session, settings, mediaStream, onExit }) {
       recordingBlobRef.current = null;
       const recorder = new MediaRecorder(mediaStream, {
         mimeType,
-        videoBitsPerSecond: 700000,
-        audioBitsPerSecond: 64000,
+        videoBitsPerSecond: 120000,
+        audioBitsPerSecond: 24000,
       });
       recorder.addEventListener('dataavailable', (event) => {
         if (event.data.size > 0) recordingChunksRef.current.push(event.data);

@@ -16,6 +16,8 @@ import {
   getInterviewRecordingBucket,
   getRecordingExpiryDate,
   MAX_INTERVIEW_RECORDING_BYTES,
+  MAX_INTERVIEW_RECORDING_UPLOAD_BYTES,
+  compressInterviewRecordingStream,
 } from '../services/interviewRecordingService.js';
 import {
   INTERVIEW_CATEGORIES,
@@ -60,7 +62,7 @@ const recordingUpload = multer({
       cb(null, `${randomUUID()}${extension}`);
     },
   }),
-  limits: { fileSize: MAX_INTERVIEW_RECORDING_BYTES },
+  limits: { fileSize: MAX_INTERVIEW_RECORDING_UPLOAD_BYTES },
   fileFilter: (_req, file, cb) => {
     if (['video/webm', 'video/mp4'].includes(file.mimetype)) {
       cb(null, true);
@@ -216,6 +218,7 @@ router.post('/generate', upload.single('resume'), async (req, res, next) => {
 
 router.post('/:id/recording', recordingUpload.single('recording'), async (req, res, next) => {
   let uploadedFileId = null;
+  let compressedRecording = null;
   try {
     if (!isDbConnected()) {
       return res.status(503).json({ error: 'MongoDB is currently disconnected.' });
@@ -244,24 +247,33 @@ router.post('/:id/recording', recordingUpload.single('recording'), async (req, r
       });
     }
 
+    if (req.file.size > MAX_INTERVIEW_RECORDING_BYTES) {
+      compressedRecording = await compressInterviewRecordingStream(
+        createReadStream(req.file.path)
+      );
+    }
+
+    const storedPath = compressedRecording?.path || req.file.path;
+    const storedSize = compressedRecording?.size || req.file.size;
+    const contentType = compressedRecording ? 'video/mp4' : req.file.mimetype;
     const uploadedAt = new Date();
     const expiresAt = getRecordingExpiryDate(uploadedAt);
     const bucket = getInterviewRecordingBucket();
     const uploadStream = bucket.openUploadStream(
-      `interview-${session._id}${req.file.mimetype === 'video/mp4' ? '.mp4' : '.webm'}`,
+      `interview-${session._id}${contentType === 'video/mp4' ? '.mp4' : '.webm'}`,
       {
-        contentType: req.file.mimetype,
+        contentType,
         metadata: {
           sessionId: String(session._id),
           userId: String(req.user._id),
-          contentType: req.file.mimetype,
+          contentType,
           expiresAt,
         },
       }
     );
 
-    await pipeline(createReadStream(req.file.path), uploadStream);
     uploadedFileId = uploadStream.id;
+    await pipeline(createReadStream(storedPath), uploadStream);
     const update = await InterviewSession.updateOne(
       {
         _id: session._id,
@@ -272,8 +284,8 @@ router.post('/:id/recording', recordingUpload.single('recording'), async (req, r
       {
         $set: {
           'recording.fileId': uploadedFileId,
-          'recording.contentType': req.file.mimetype,
-          'recording.size': req.file.size,
+          'recording.contentType': contentType,
+          'recording.size': storedSize,
           'recording.uploadedAt': uploadedAt,
           'recording.expiresAt': expiresAt,
         },
@@ -286,7 +298,7 @@ router.post('/:id/recording', recordingUpload.single('recording'), async (req, r
     }
 
     uploadedFileId = null;
-    return res.status(201).json({ uploaded: true, expiresAt });
+    return res.status(201).json({ uploaded: true, expiresAt, size: storedSize });
   } catch (error) {
     if (uploadedFileId) {
       try {
@@ -301,6 +313,11 @@ router.post('/:id/recording', recordingUpload.single('recording'), async (req, r
       await removeTemporaryUpload(req.file?.path);
     } catch (cleanupError) {
       console.error('[Interview recording] Failed to remove a temporary upload:', cleanupError);
+    }
+    try {
+      await compressedRecording?.cleanup();
+    } catch (cleanupError) {
+      console.error('[Interview recording] Failed to remove a compressed temporary upload:', cleanupError);
     }
   }
 });

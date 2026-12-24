@@ -6,13 +6,16 @@ import {
   resolveAiConfig,
   extractApiErrorDetails,
   normalizeInterviewEvaluation,
+  normalizeJobSearchProfile,
 } from '../src/services/aiService.js';
 import {
   getPublicRecordingMetadata,
   getRecordingExpiryDate,
   INTERVIEW_RECORDING_RETENTION_MS,
   MAX_INTERVIEW_RECORDING_BYTES,
+  MAX_INTERVIEW_RECORDING_UPLOAD_BYTES,
 } from '../src/services/interviewRecordingService.js';
+import { rankJobRecommendations } from '../src/services/jobRecommendationService.js';
 
 function createSamplePdfBuffer(textLines) {
   const escaped = textLines.map((line) =>
@@ -189,7 +192,8 @@ test('recording metadata expires after 30 days and hides storage IDs', () => {
   const expiresAt = getRecordingExpiryDate(uploadedAt);
   assert.equal(expiresAt.getTime() - uploadedAt.getTime(), INTERVIEW_RECORDING_RETENTION_MS);
   assert.equal(INTERVIEW_RECORDING_RETENTION_MS, 30 * 24 * 60 * 60 * 1000);
-  assert.equal(MAX_INTERVIEW_RECORDING_BYTES, 150 * 1024 * 1024);
+  assert.equal(MAX_INTERVIEW_RECORDING_BYTES, 20 * 1024 * 1024);
+  assert.equal(MAX_INTERVIEW_RECORDING_UPLOAD_BYTES, 50 * 1024 * 1024);
 
   const metadata = getPublicRecordingMetadata({
     fileId: 'private-gridfs-id',
@@ -202,4 +206,75 @@ test('recording metadata expires after 30 days and hides storage IDs', () => {
     { available: false, uploadedAt: null, expiresAt }
   );
   assert.equal(Object.hasOwn(metadata, 'fileId'), false);
+});
+
+test('job profile normalization and matching apply resume and search preferences', () => {
+  const profile = normalizeJobSearchProfile({
+    jobTitle: 'Frontend Developer',
+    technicalSkills: ['React', 'TypeScript', 'React'],
+    experienceLevel: 'Senior',
+  });
+  assert.deepEqual(profile, {
+    jobTitle: 'Frontend Developer',
+    technicalSkills: ['React', 'TypeScript'],
+    experienceLevel: 'Senior',
+  });
+
+  const jobs = rankJobRecommendations([
+    {
+      job_id: 'matching-job',
+      job_title: 'Senior Frontend Developer',
+      employer_name: 'Acme Software',
+      job_city: 'Toronto',
+      job_country: 'Canada',
+      job_is_remote: true,
+      job_employment_type: 'FULLTIME',
+      job_min_salary: 110000,
+      job_max_salary: 140000,
+      job_salary_currency: 'CAD',
+      job_salary_period: 'YEAR',
+      job_required_experience: { required_experience_in_months: 72 },
+      job_description: 'Build React and TypeScript user interfaces.',
+      job_apply_link: 'https://example.com/apply',
+    },
+    {
+      job_id: 'wrong-company',
+      job_title: 'Senior Frontend Developer',
+      employer_name: 'Other Company',
+      job_is_remote: true,
+      job_employment_type: 'FULLTIME',
+      job_description: 'React and TypeScript.',
+    },
+    {
+      job_id: 'wrong-workplace',
+      job_title: 'Senior Frontend Developer',
+      employer_name: 'Acme Software',
+      job_is_remote: false,
+      job_employment_type: 'FULLTIME',
+      job_description: 'React and TypeScript.',
+    },
+    {
+      job_id: 'salary-not-listed',
+      job_title: 'Senior Frontend Developer',
+      employer_name: 'Acme Software',
+      job_is_remote: true,
+      job_employment_type: 'FULLTIME',
+      job_description: 'React and TypeScript.',
+    },
+  ], profile, {
+    company: 'Acme',
+    workplaceType: 'remote',
+    employmentType: 'fulltime',
+    salaryMin: 100000,
+    salaryMax: 150000,
+    salaryCurrency: 'CAD',
+  });
+
+  assert.equal(jobs.length, 2);
+  assert.equal(jobs[0].id, 'matching-job');
+  assert.deepEqual(jobs[0].matchedSkills, ['React', 'TypeScript']);
+  assert.equal(jobs[0].employmentType, 'Full-time');
+  assert.equal(jobs[0].salary.annualMin, 110000);
+  assert.equal(jobs[1].id, 'salary-not-listed');
+  assert.equal(jobs[1].salary.min, null);
 });
